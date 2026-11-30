@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bol Billing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+/* VOICE: a busy shop counter: loud, fast, friendly
+   IDEA: the counter itself: a big mic, a running bill slip, a cash drawer bar
+   PICTURE: the mic + live bill is the picture
+   COLOUR and TYPE: saffron signboard, ink black, money green; Baloo 2 like painted shop lettering
+   LAYOUT: one phone column, sticky total, bottom tabs */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141210);--card:light-dark(#f5f1ea,#1f1b17);--ink:light-dark(#1d1a16,#f3eee7);--mute:light-dark(#6b645a,#a8a095);--line:light-dark(#e5ded2,#35302a);--brand:light-dark(#d9480f,#f76707);--brand2:light-dark(#fff1e6,#2b1d12);--ok:light-dark(#2b8a3e,#51cf66);--bad:light-dark(#c92a2a,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Baloo 2","Noto Sans Telugu","Noto Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px max(4vw,14px);background:var(--brand);color:#fff;position:sticky;top:0;z-index:5}
+.brand{display:flex;gap:10px;align-items:center}
+.logo{background:#fff;color:#d9480f;font-weight:800;border-radius:12px;padding:2px 10px;font-size:22px;line-height:1.3}
+.brand b{display:block;font-size:19px;line-height:1.1}.brand small{opacity:.85;font-size:13px}
+.hright{display:flex;gap:8px;align-items:center}
+.gear{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;flex:none}.gear svg{width:22px;height:22px}
+.top select{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:10px;padding:6px 8px;max-width:40vw;min-height:44px;font-size:15px}
+.top select option{color:#111}
+main{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 170px}
+h2{font-size:28px;line-height:1.1;margin:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.micwrap{display:flex;gap:16px;align-items:center;background:var(--brand2);border-radius:20px;padding:16px;margin-bottom:12px}
+.mic{flex:none;width:88px;height:88px;border-radius:50%;border:0;background:var(--brand);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(217,72,15,.35)}
+.mic svg{width:40px;height:40px}
+.mic.sm{width:60px;height:60px}.mic.sm svg{width:28px;height:28px}
+.mic.on{animation:pulse 1.1s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(217,72,15,.55)}100%{box-shadow:0 0 0 22px rgba(217,72,15,0)}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none;outline:4px solid var(--brand)}}
+.heard{margin:0;font-size:18px;font-weight:600}
+.micmsg{margin:4px 0 0;font-size:14px;color:var(--bad)}
+.strip{width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;border:0;border-radius:14px;background:var(--card);padding:10px 14px;margin-bottom:12px;font-size:15px;text-align:left}
+.strip b{font-size:17px}
+.stats3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.stat.wide{grid-column:1/-1}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:none;padding:8px 18px;min-height:44px;font-weight:700;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mtab{width:100%;border-collapse:collapse;font-size:15px}
+@media(max-width:600px){.mtab{font-size:13px}.mtab th,.mtab td{padding:8px 5px}}
+.mtab th,.mtab td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.mtab th{font-size:13px;color:var(--mute);font-weight:600}
+.mtab th:first-child,.mtab td:first-child{text-align:left}
+.mtab tbody tr{cursor:pointer}.mtab tbody tr:hover{background:var(--brand2)}
+.mtab tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0;background:var(--brand2)}
+.log{margin:-4px 0 12px;display:grid;gap:4px}
+.log div{font-size:14px;background:var(--card);border-radius:10px;padding:6px 10px;display:flex;justify-content:space-between;gap:10px}
+.log div span:first-child{color:var(--mute);overflow-wrap:anywhere}
+.log div b{text-align:right;flex:0 1 55%}.log .miss b{color:var(--bad)}
+.typerow{display:flex;gap:8px;margin-bottom:10px}
+input,select{background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+.typerow input{flex:1}
+.btn{border:0;border-radius:12px;padding:10px 16px;min-height:44px;background:var(--brand);color:#fff;font-weight:700;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.okb{background:var(--ok);color:#fff}
+.btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;min-height:40px;font-size:15px}
+.chip small{color:var(--mute)}
+.teach{border:2px dashed var(--brand);border-radius:16px;padding:12px;margin-bottom:12px}
+.teach p{margin:0 0 8px}
+.teachrow{display:flex;gap:8px;flex-wrap:wrap}.teachrow select{flex:1 1 180px}
+.empty{color:var(--mute);text-align:center;padding:28px 10px;border:1.5px dashed var(--line);border-radius:16px}
+.lines{background:var(--card);border-radius:16px;padding:4px 12px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto auto 36px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.ln-name b{display:block;font-size:17px;line-height:1.2}.ln-name small{color:var(--mute);font-size:13px}
+.qty{display:flex;align-items:center;gap:4px}
+.qty button{width:36px;height:36px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-size:20px;line-height:1}
+.qty input{width:58px;text-align:center;padding:4px;min-height:36px}
+.qty span{font-size:13px;color:var(--mute);min-width:26px}
+.amt{font-size:17px;text-align:right;white-space:nowrap;min-width:64px}
+.x{border:0;background:none;font-size:24px;color:var(--mute);height:40px}
+.bad{color:var(--bad)}.okc{color:var(--ok)}
+.clear{margin-top:10px}
+.totalbar{position:fixed;left:0;right:0;bottom:64px;background:var(--ink);color:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px max(4vw,14px);z-index:6}
+.totalbar small{display:block;opacity:.75;font-size:13px}
+.totalbar b{font-size:30px;line-height:1}
+.btn.big{font-size:18px;padding:12px 20px}
+.tabs{position:fixed;left:0;right:0;bottom:0;height:64px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-top:1px solid var(--line);z-index:7;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{border:0;background:none;font-size:14px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabs svg{width:22px;height:22px}
+.tabs button[aria-current=true]{color:var(--brand)}
+.tabs .circle{width:60px;height:60px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;margin-top:-30px;box-shadow:0 6px 16px rgba(217,72,15,.4);border:4px solid var(--bg)}
+.tabs .circle svg{width:28px;height:28px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.req{color:var(--bad)}
+.wastat{text-align:center;font-weight:700;margin:4px 0 12px;padding:10px;border-radius:12px;background:var(--card)}
+.tag.sent{background:color-mix(in srgb,#25d366 22%,transparent);color:var(--ok)}.tag.fail{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.lowbox{background:color-mix(in srgb,var(--bad) 10%,transparent);border-radius:16px;padding:12px;margin:12px 0}
+.lowbox b{color:var(--bad)}
+.lowbox .chips{margin:8px 0 0}
+.sitem{background:var(--card);border-radius:16px;padding:12px;margin-bottom:10px;border:2px solid transparent}
+.sitem.low{border-color:var(--bad)}
+.shead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.shead b{font-size:18px}.shead span{color:var(--mute);white-space:nowrap}
+.bar{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.sitem.low .bar i{background:var(--bad)}
+.snums{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px;color:var(--mute)}
+.snums b{color:var(--ink)}
+.sact{display:flex;gap:8px;margin-top:8px}.sact .btn{flex:1}
+.hero{background:var(--brand2);border-radius:20px;padding:18px;margin-bottom:12px}
+.hero .fig{font-size:clamp(40px,11vw,56px);font-weight:800;line-height:1}
+.hero p{margin:6px 0 0}
+.split{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--line);margin:12px 0 6px}
+.split i{display:block;height:100%}
+.legend{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:16px;padding:12px}.stat small{color:var(--mute);display:block}.stat b{font-size:24px}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:19px}
+.top5 div{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+.top5 .tb{height:10px;background:var(--brand);border-radius:99px}
+.bl{display:block;padding:8px 0;border-bottom:1px solid var(--line)}.bl summary::-webkit-details-marker{display:none}.bl summary{list-style:none}
+.bl:last-child{border-bottom:0}.bl small{color:var(--mute);display:block}
+.tag{font-size:12px;border-radius:6px;padding:1px 6px;font-weight:700;margin-left:6px}
+.tag.cash{background:color-mix(in srgb,var(--brand) 18%,transparent);color:var(--brand)}
+.tag.upi{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+label{display:block;margin-bottom:12px;font-weight:600}
+label input,label select{margin-top:4px;font-weight:400}
+.hint{color:var(--mute);font-size:14px;font-weight:400;margin:2px 0 0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.modal[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:20px;max-height:92vh;overflow:auto}
+.sheet h3{margin:0 0 12px;font-size:22px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.sheet h3 .big{font-size:34px;color:var(--brand)}
+.paygrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 12px}
+.pay{min-height:72px;font-size:20px}
+.pay.cash{background:var(--brand)}.pay.upi{background:var(--ok)}
+.qrbox{background:#fff;padding:14px;border-radius:16px;width:max-content;max-width:100%;margin:0 auto 10px}
+.qrbox img,.qrbox canvas{display:block;width:220px;height:220px}
+.center{text-align:center}
+.done{font-size:64px;line-height:1;color:var(--ok)}
+.stack{display:grid;gap:10px}
+.wa{display:flex;align-items:center;justify-content:center;gap:8px;background:#25d366;color:#06301a;text-decoration:none;font-weight:800;border-radius:12px;min-height:48px}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+@media(max-width:600px){.line{grid-template-columns:minmax(0,1fr) auto 30px}.line .qty{grid-column:1/2;grid-row:2}.line .amt{grid-column:2/3;grid-row:1/3}.line .x{grid-column:3;grid-row:1/3}.mic{width:76px;height:76px}.heard{font-size:16px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">Bol</span><div><b id="shopName">My Kirana Store</b><small id="todayLbl"></small></div></div>
+  <div class="hright"><select id="lang" aria-label="Voice language"></select><button id="gear" class="gear" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1A2 2 0 1 1 7 4.3l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></div>
+</header>
+
+<main>
+<section id="v-bill" class="view">
+  <button id="todayStrip" class="strip"></button>
+  <div class="micwrap">
+    <button id="mic" class="mic" aria-label="Speak items"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg></button>
+    <div><p id="heard" class="heard">Tap the mic once, then say items one after another: “2 kilo cheeni… 3 Maggi…”. Tap again to stop.</p><p id="micMsg" class="micmsg"></p></div>
+  </div>
+  <div id="log" class="log"></div>
+  <form id="typeForm" class="typerow"><input id="typeIn" placeholder="Or type: 2 kg sugar, 3 maggi" autocomplete="off" aria-label="Type items"><button class="btn">Add</button></form>
+  <div id="sugg" class="chips"></div>
+  <div id="teach"></div>
+  <div id="cart"></div>
+</section>
+
+<section id="v-stock" class="view" hidden>
+  <div class="row"><h2>Stock</h2><button id="addItemBtn" class="btn ghost">+ New item</button></div>
+  <div class="micwrap">
+    <button id="micStock" class="mic sm" aria-label="Restock by voice"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg></button>
+    <div><p id="heardStock" class="heard">Restock by voice: “20 packet Maggi aaya”</p><p id="micMsgStock" class="micmsg"></p></div>
+  </div>
+  <input id="stockSearch" placeholder="Search items" aria-label="Search stock">
+  <div id="lowList"></div>
+  <div id="stockList"></div>
+</section>
+
+<section id="v-today" class="view" hidden>
+  <div class="row"><h2 id="sumTitle">Records</h2><div class="seg" role="group" aria-label="Day or month"><button data-sm="day" aria-pressed="true">Day</button><button data-sm="month" aria-pressed="false">Month</button></div></div>
+  <div class="row" style="margin-top:-4px"><input type="date" id="dayPick" aria-label="Pick a day" style="width:auto"><input type="month" id="monthPick" aria-label="Pick a month" style="width:auto" hidden></div>
+  <div id="dayOut"></div>
+</section>
+
+<section id="v-settings" class="view" hidden>
+  <h2 style="margin-bottom:14px">Settings</h2>
+  <label>Shop name<input id="sShop"></label>
+  <label>Your UPI ID<input id="sUpi" placeholder="shopname@okaxis" autocapitalize="off"><p class="hint">Used to make the payment QR. A merchant UPI ID works best.</p></label>
+  <label>Name shown on UPI<input id="sPayee" placeholder="Same as shop name if empty"></label>
+  <label>Voice language<select id="sLang"></select><p class="hint">The mic listens in one language at a time. Announcements use your phone’s voice for this language if it has one, otherwise English.</p></label>
+  <div class="stack" style="margin-bottom:20px">
+    <button class="btn ghost" id="testVoice">Test the payment announcement</button>
+    <p class="hint" id="voiceHint"></p>
+  </div>
+  <div class="card"><h3>WhatsApp auto-send</h3><p id="waStatus" class="hint">Checking…</p></div>
+  <div class="card"><h3>Monthly email report</h3><p id="mailStatus" class="hint">Checking…</p>
+    <div class="stack" style="margin-top:8px"><input type="month" id="repMonth" aria-label="Report month"><button class="btn ghost" id="sendRep">Email this month’s report now</button></div></div>
+  <div class="card"><h3>Backup</h3>
+    <p class="hint" style="margin-bottom:10px">Bills are saved in this browser and on the app server (data/bills.json). Download a backup now and then.</p>
+    <div class="stack">
+      <button class="btn ghost" id="backupBtn">Download backup</button>
+      <label class="btn ghost" style="text-align:center;margin:0;font-weight:700;padding-top:10px">Restore from backup<input type="file" id="restoreIn" accept=".json,application/json" hidden></label>
+      <button class="btn danger" id="resetBtn">Reset all data</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<div id="totalBar" class="totalbar">
+  <div><small><span id="cartCount">0</span> items</small><b id="cartTotal">₹0</b></div>
+  <button id="payBtn" class="btn big">Take payment</button>
+</div>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Records</button>
+  <button data-v="bill" class="mid" aria-current="true"><span class="circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg></span>Bill</button>
+  <button data-v="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7Z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>Stock</button>
+</nav>
+
+<div id="modal" class="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="i18n.js"></script>
+<script>
+// PARSER-START
+const DIGIT_BASES=[0x966,0x9E6,0xA66,0xAE6,0xB66,0xBE6,0xC66,0xCE6,0xD66];
+function normText(s){
+  s=String(s||'').normalize('NFKD').toLowerCase();
+  s=s.replace(/[़়਼઼‌‍ঁ]/g,'').replace(/ँ/g,'ं');
+  s=s.replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/g,c=>{const n=c.charCodeAt(0);for(const b of DIGIT_BASES)if(n>=b&&n<=b+9)return String(n-b);return c});
+  s=s.replace(/(\d)[.,](\d)/g,'$1#$2').replace(/[,.!?;:।|()\-"'’‘“”/+*]/g,' ').replace(/#/g,'.');
+  s=s.replace(/(\d)([^\d\s.])/g,'$1 $2').replace(/([^\d\s.])(\d)/g,'$1 $2');
+  return s.replace(/\s+/g,' ').trim();
+}
+const NUMW={};
+[['one ek एक এক একটা একটি ఒకటి ఒక ಒಂದು ஒன்று ஒரு એક ഒന്ന് ਇੱਕ ਇਕ',1],
+ ['two do दो দুই দুটো দুটি దుই రెండు ಎರಡು இரண்டு ரெண்டு दोन બે രണ്ട് ਦੋ',2],
+ ['three teen tin तीन তিন তিনটে তিনটি మూడు ಮೂರು மூன்று ત્રણ മൂന്ന് ਤਿੰਨ',3],
+ ['four char chaar चार চার চারটে నాలుగు ನಾಲ್ಕು நான்கு ચાર നാല് ਚਾਰ',4],
+ ['five paanch panch पांच पाच পাঁচ পাচ পাঁচটা ఐదు ಐದು ஐந்து પાંચ അഞ്ച് ਪੰਜ',5],
+ ['six chhah chhe छह छः छ सहा ছয় ఆరు ಆರು ஆறு છ ആറ് ਛੇ',6],
+ ['seven saat सात সাত ఏడు ಏಳು ஏழு સાત ഏഴ് ਸੱਤ',7],
+ ['eight aath आठ আট ఎనిమిది ಎಂಟು எட்டு આઠ എട്ട് ਅੱਠ',8],
+ ['nine nau नौ नऊ নয় తొమ్మిది ಒಂಬತ್ತು ஒன்பது નવ ഒമ്പത് ਨੌਂ',9],
+ ['ten das दस दहा দশ పది ಹತ್ತು பத்து દસ പത്ത് ਦਸ',10],
+ ['twelve barah बारह বারো',12],['fifteen pandrah पंद्रह পনেরো',15],['twenty bees बीस কুড়ি বিশ ఇరవై ಇಪ್ಪತ್ತು இருபது',20],
+ ['fifty pachas पचास পঞ্চাশ',50],['hundred sau सौ একশো వంద ನೂರು நூறு',100]
+].forEach(([w,n])=>w.split(' ').forEach(x=>NUMW[normText(x)]=n));
+const FRAC={};
+[['half aadha adha aadhi आधा आधी अर्धा আধা আধ అర ಅರ್ಧ அரை અડધો അര ਅੱਧਾ',.5],['dedh डेढ़ डेढ দেড়',1.5],['dhai dhaai ढाई আড়াই',2.5],['paav pav paow पाव quarter',.25],['sawa सवा',1.25]
+].forEach(([w,n])=>w.split(' ').forEach(x=>FRAC[normText(x)]=n));
+const UNITW={};
+[['kg kilo kilos kgs kilogram किलोग्राम किलो केजी कीलो కేజీలు కేజీల కిలోల ಕಿಲೋಗ್ರಾಂ কেজি কিলো కిలో కిలోలు కేజీ ಕೆಜಿ ಕಿಲೋ கிலோ કિલો കിലോ ਕਿੱਲੋ ਕਿਲੋ','kg'],
+ ['g gm gms gram grams ग्राम গ্রাম గ్రాములు గ్రాము ಗ್ರಾಂ கிராம் ગ્રામ ഗ്രാം ਗ੍ਰਾਮ','g'],
+ ['l litre liter litres liters ltr लीटर লিটার లీటర్ ಲೀಟರ್ லிட்டர் લિટર ലിറ്റർ ਲੀਟਰ','L'],
+ ['ml','ml'],
+ ['packet packets pkt pack packs पैकेट প্যাকেট ప్యాకెట్ ప్యాకెట్లు ಪ್ಯಾಕೆಟ್ பாக்கெட் પેકેટ പാക്കറ്റ് ਪੈਕਟ','pkt'],
+ ['piece pieces pc pcs nag पीस পিস పీస్ ಪೀಸ್','pc'],
+ ['dozen darjan दर्जन ডজন డజను డజన్ ಡಜನ್ டஜன் ડઝન','dozen']
+].forEach(([w,u])=>w.split(' ').forEach(x=>UNITW[normText(x)]=u));
+const STOP=new Set(('and aur or & please bhaiya bhai ji de dena dijiye dedo chahiye wala wali vala ka ki ke of the a an add plus also give me '+
+ 'और दे देना दीजिए चाहिए भैया वाला का की के '+
+ 'আর এবং দিন দাও চাই দেবেন '+'మరియు ఇవ్వండి కావాలి ఇవ్వు '+'ಮತ್ತು ಕೊಡಿ ಬೇಕು '+'மற்றும் கொடுங்க வேண்டும் கொடு '+'आणि द्या हवे '+'અને આપો જોઈએ '+'ഒപ്പം തരൂ വേണം '+'ਅਤੇ ਦਿਓ '+
+ 'aaya aya aaye aye aayi received came stock आया आए आई এসেছে వచ్చింది వచ్చాయి ಬಂದಿದೆ வந்தது આવ્યું ആയി ਆਇਆ').split(/\s+/).map(normText));
+const PREFIX_UNITS=Object.entries(UNITW).filter(([w])=>w.length>=3).sort((a,b)=>b[0].length-a[0].length);
+const PREFIX_NUMS=Object.entries(NUMW).filter(([w])=>w.length>=4&&!/^[a-z]/.test(w)).sort((a,b)=>b[0].length-a[0].length);
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function buildIndex(items){
+  const idx=[];
+  for(const it of items){for(const n of [it.name,...(it.aliases||[])]){const t=normText(n).split(' ').filter(Boolean);if(t.length)idx.push({id:it.id,toks:t})}}
+  return idx.sort((a,b)=>b.toks.length-a.toks.length);
+}
+function exactAt(toks,i,idx,minLen){
+  for(const e of idx){const L=e.toks.length;if(L<minLen||i+L>toks.length)continue;let ok=true;for(let k=0;k<L;k++)if(toks[i+k]!==e.toks[k]){ok=false;break}if(ok)return{id:e.id,len:L}}
+  return null;
+}
+function fuzzyAt(t,idx){
+  if(t.length<3)return null;let best=null;
+  for(const e of idx){if(e.toks.length!==1)continue;const a=e.toks[0];if(a.length<3)continue;
+    let sc=0;if(t.startsWith(a)&&t.length-a.length<=4)sc=2;else if(a.length>=4&&lev(t,a)<=(a.length>=7?2:1))sc=1;
+    if(sc&&(!best||sc>best.sc))best={id:e.id,len:1,sc}}
+  return best;
+}
+function tokenize(text,idx){
+  const toks=normText(text).split(' ').filter(Boolean),out=[];
+  for(let i=0;i<toks.length;){
+    const t=toks[i];
+    let m=exactAt(toks,i,idx,2);
+    if(m){out.push({t:'I',id:m.id});i+=m.len;continue}
+    if(STOP.has(t)){i++;continue}
+    if(/^\d+(\.\d+)?$/.test(t)){out.push({t:'N',v:parseFloat(t)});i++;continue}
+    if(t in NUMW){out.push({t:'N',v:NUMW[t]});i++;continue}
+    if(t in FRAC){out.push({t:'N',v:FRAC[t],frac:1});i++;continue}
+    if(t in UNITW){out.push({t:'U',v:UNITW[t]});i++;continue}
+    m=exactAt(toks,i,idx,1);
+    if(!m){
+      // inflected forms: కిలోలు, కేజీల, কেজির, రెండో…
+      const pu=PREFIX_UNITS.find(([w])=>t.startsWith(w)&&t.length-w.length<=3);
+      if(pu){out.push({t:'U',v:pu[1]});i++;continue}
+      const pn=PREFIX_NUMS.find(([w])=>t.startsWith(w)&&t.length-w.length<=2);
+      if(pn){out.push({t:'N',v:pn[1]});i++;continue}
+      m=fuzzyAt(t,idx);
+    }
+    if(m){out.push({t:'I',id:m.id});i+=m.len;continue}
+    out.push({t:'X',w:t});i++;
+  }
+  return out;
+}
+function resolveQty(qty,unit,item){
+  let q=qty==null?1:qty;
+  if(unit==='dozen')q=q*12;
+  else if(unit==='g'||unit==='ml'){q=(item.unit==='kg'||item.unit==='L')?q/1000:(qty==null?1:(q>=50?1:q))}
+  return Math.round(q*1000)/1000;
+}
+function addNum(target,tok){
+  if(target.qty==null)target.qty=tok.v;
+  else if(tok.v===100||tok.v===1000)target.qty*=tok.v;
+  else if(tok.frac)target.qty*=tok.v;
+  else return false;
+  return true;
+}
+function parseOrder(text,items){
+  const idx=buildIndex(items),seq=tokenize(text,idx),lines=[],unknown=[];
+  const first=seq.find(x=>x.t!=='X');
+  const post=first&&first.t==='I'&&seq.indexOf(first)===seq.findIndex(x=>x.t!=='X');
+  if(!post){
+    let pend={qty:null,unit:null},run=null;
+    const closeRun=()=>{if(run&&run.qty!=null)unknown.push(run);run=null};
+    for(const x of seq){
+      if(x.t==='N'){closeRun();if(!addNum(pend,x))pend={qty:x.v,unit:null}}
+      else if(x.t==='U'){closeRun();pend.unit=x.v}
+      else if(x.t==='I'){run=null;lines.push({id:x.id,qty:pend.qty,unit:pend.unit});pend={qty:null,unit:null}}
+      else{if(!run)run={words:[],qty:pend.qty,unit:pend.unit};run.words.push(x.w)}
+    }
+    if(run&&(run.qty!=null||!lines.length))unknown.push(run);
+  }else{
+    let target=null,prevX=false;
+    for(const x of seq){
+      if(x.t==='I'){target={id:x.id,qty:null,unit:null};lines.push(target);prevX=false}
+      else if(x.t==='N'){if(target)addNum(target,x);prevX=false}
+      else if(x.t==='U'){if(target&&target.unit==null)target.unit=x.v;prevX=false}
+      else{if(!(prevX&&target&&target.words)){target={words:[],qty:null,unit:null};unknown.push(target)}target.words.push(x.w);prevX=true}
+    }
+    for(let i=unknown.length-1;i>=0;i--)if(unknown[i].qty==null&&lines.length)unknown.splice(i,1);
+  }
+  const byId=Object.fromEntries(items.map(i=>[i.id,i]));
+  return{
+    lines:lines.map(l=>({id:l.id,qty:resolveQty(l.qty,l.unit,byId[l.id]),explicit:l.qty!=null})),
+    unknown:unknown.map(u=>({text:u.words.join(' '),qty:u.qty,unit:u.unit}))
+  };
+}
+function bestParse(alts,items){
+  let best=null;
+  for(const a of alts){const p=parseOrder(a,items);p.text=a;p.score=p.lines.length*2-p.unknown.length;if(!best||p.score>best.score)best=p}
+  return best||{lines:[],unknown:[],text:''};
+}
+// PARSER-END
+
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('bol_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}};
+const money=n=>{n=Math.round(Number(n||0)*100)/100;return '₹'+n.toLocaleString('en-IN',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
+const fq=q=>String(Math.round(q*1000)/1000);
+const pad=n=>String(n).padStart(2,'0');
+const isoDay=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+
+const LANGS=[['te-IN','తెలుగు'],['hi-IN','हिन्दी'],['en-IN','English']];
+const SAY={
+ en:['Received {a} rupees in cash','Received {a} rupees in cash from {n}','Received {a} rupees by UPI','Received {a} rupees by UPI from {n}'],
+ hi:['{a} रुपये नकद प्राप्त हुए','{n} से {a} रुपये नकद प्राप्त हुए','UPI से {a} रुपये प्राप्त हुए','{n} से UPI द्वारा {a} रुपये प्राप्त हुए'],
+ bn:['{a} টাকা নগদ পাওয়া গেছে','{n} থেকে {a} টাকা নগদ পাওয়া গেছে','UPI-তে {a} টাকা পাওয়া গেছে','{n} থেকে UPI-তে {a} টাকা পাওয়া গেছে'],
+ te:['{a} రూపాయలు నగదు అందింది','{n} నుండి {a} రూపాయలు నగదు అందింది','UPI ద్వారా {a} రూపాయలు అందాయి','{n} నుండి UPI ద్వారా {a} రూపాయలు అందాయి'],
+ kn:['{a} ರೂಪಾಯಿ ನಗದು ಸ್ವೀಕರಿಸಲಾಗಿದೆ','{n} ಅವರಿಂದ {a} ರೂಪಾಯಿ ನಗದು ಸ್ವೀಕರಿಸಲಾಗಿದೆ','UPI ಮೂಲಕ {a} ರೂಪಾಯಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ','{n} ಅವರಿಂದ UPI ಮೂಲಕ {a} ರೂಪಾಯಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ'],
+ ta:['{a} ரூபாய் ரொக்கமாக பெறப்பட்டது','{n} இடமிருந்து {a} ரூபாய் ரொக்கமாக பெறப்பட்டது','UPI மூலம் {a} ரூபாய் பெறப்பட்டது','{n} இடமிருந்து UPI மூலம் {a} ரூபாய் பெறப்பட்டது'],
+ mr:['{a} रुपये रोख मिळाले','{n} कडून {a} रुपये रोख मिळाले','UPI द्वारे {a} रुपये मिळाले','{n} कडून UPI द्वारे {a} रुपये मिळाले'],
+ gu:['{a} રૂપિયા રોકડા મળ્યા','{n} પાસેથી {a} રૂપિયા રોકડા મળ્યા','UPI દ્વારા {a} રૂપિયા મળ્યા','{n} પાસેથી UPI દ્વારા {a} રૂપિયા મળ્યા'],
+ ml:['{a} രൂപ പണമായി ലഭിച്ചു','{n} ൽ നിന്ന് {a} രൂപ പണമായി ലഭിച്ചു','UPI വഴി {a} രൂപ ലഭിച്ചു','{n} ൽ നിന്ന് UPI വഴി {a} രൂപ ലഭിച്ചു'],
+ pa:['{a} ਰੁਪਏ ਨਕਦ ਮਿਲੇ','{n} ਤੋਂ {a} ਰੁਪਏ ਨਕਦ ਮਿਲੇ','UPI ਰਾਹੀਂ {a} ਰੁਪਏ ਮਿਲੇ','{n} ਤੋਂ UPI ਰਾਹੀਂ {a} ਰੁਪਏ ਮਿਲੇ']
+};
+const SEED=[
+ ['Sugar','kg',45,40,10,'cheeni|chini|shakkar|షుగర్|शुगर|সুগার|ಶುಗರ್|சுகர்|સુગર|ഷുഗർ|चीनी|शक्कर|साखर|চিনি|చక్కెర|పంచదార|ಸಕ್ಕರೆ|சர்க்கரை|ખાંડ|പഞ്ചസാര|ਖੰਡ|ਚੀਨੀ'],
+ ['Rice','kg',60,50,10,'chawal|chaawal|రైస్|राइस|রাইস|ರೈಸ್|ரைஸ்|રાઇસ|चावल|तांदूळ|চাল|బియ్యం|ಅಕ್ಕಿ|அரிசி|ચોખા|അരി|ਚੌਲ'],
+ ['Atta','kg',40,50,10,'aata|wheat flour|आटा|पीठ|আটা|గోధుమ పిండి|ఆటా|ಗೋಧಿ ಹಿಟ್ಟು|ಆಟಾ|கோதுமை மாவு|ஆட்டா|લોટ|આટો|ആട്ട|ਆਟਾ'],
+ ['Toor dal','kg',140,25,5,'dal|daal|arhar|toor|दाल|अरहर|डाळ|ডাল|కంది పప్పు|పప్పు|ತೊಗರಿ ಬೇಳೆ|ಬೇಳೆ|துவரம் பருப்பு|பருப்பு|દાળ|പരിപ്പ്|ਦਾਲ'],
+ ['Besan','kg',90,15,4,'gram flour|बेसन|বেসন|శనగపిండి|ಕಡಲೆ ಹಿಟ್ಟು|கடலை மாவு|ચણાનો લોટ|ਵੇਸਣ'],
+ ['Salt','pkt',25,30,8,'namak|సాల్ట్|सॉल्ट|সল্ট|ಸಾಲ್ಟ್|சால்ட்|नमक|मीठ|লবণ|নুন|ఉప్పు|ಉಪ್ಪು|உப்பு|મીઠું|ഉപ്പ്|ਲੂਣ'],
+ ['Cooking oil','L',180,20,5,'oil|tel|ఆయిల్|ऑयल|आयल|অয়েল|ಆಯಿಲ್|ஆயில்|ઓઇલ|ഓയിൽ|तेल|তেল|నూనె|ಎಣ್ಣೆ|எண்ணெய்|તેલ|എണ്ണ|ਤੇਲ'],
+ ['Ghee','pc',320,8,2,'घी|तूप|ঘি|నెయ్యి|ತುಪ್ಪ|நெய்|ઘી|നെയ്യ്|ਘਿਓ'],
+ ['Milk','pkt',30,40,10,'doodh|dudh|మిల్క్|मिल्क|মিল্ক|ಮಿಲ್ಕ್|மில்க்|दूध|দুধ|పాలు|ಹಾಲು|பால்|દૂધ|പാൽ|ਦੁੱਧ'],
+ ['Bread','pkt',45,12,4,'ब्रेड|পাউরুটি|ব্রেড|బ్రెడ్|ಬ್ರೆಡ್|பிரட்|ரொட்டி|બ્રેડ|ബ്രെഡ്'],
+ ['Eggs','pc',7,90,24,'egg|anda|ఎగ్|ఎగ్స్|एग|এগ|ಎಗ್|எக்|ande|अंडा|अंडे|अंडी|ডিম|గుడ్డు|గుడ్లు|ಮೊಟ್ಟೆ|முட்டை|ઈંડા|മുട്ട|ਅੰਡੇ|ਆਂਡੇ'],
+ ['Maggi','pkt',14,48,12,'noodles|मैगी|ম্যাগি|మ్యాగీ|ಮ್ಯಾಗಿ|மேகி|મેગી|മാഗി|ਮੈਗੀ'],
+ ['Parle-G','pkt',10,60,15,'parle|parleg|parle ji|biscuit|biscuits|पारले|पार्ले|बिस्किट|পার্লে|বিস্কুট|పార్లే|బిస్కెట్|ಪಾರ್ಲೆ|ಬಿಸ್ಕತ್|பார்லே|பிஸ்கட்|બિસ્કિટ|ബിസ്കറ്റ്'],
+ ['Tea','pkt',120,15,4,'chai|chai patti|chaipatti|चाय|चायपत्ती|चहा|চা|চা পাতা|టీ|చాయ్|ಟೀ|ಚಹಾ|டீ|தேநீர்|ચા|ചായ|ਚਾਹ'],
+ ['Soap','pc',35,30,6,'sabun|సోప్|सोप|সোপ|ಸೋಪ್|சோப்|साबुन|साबण|সাবান|సబ్బు|ಸೋಪು|ಸಾಬೂನು|சோப்பு|સાબુ|സോപ്പ്|ਸਾਬਣ'],
+ ['Detergent','pkt',60,20,5,'surf|డిటర్జెంట్|डिटर्जेंट|ডিটারজেন্ট|ಡಿಟರ್ಜೆಂಟ್|washing powder|सर्फ|সার্ফ|సర్ఫ్|ಸರ್ಫ್|சர்ப்|સર્ફ'],
+ ['Toothpaste','pc',55,18,4,'paste|పేస్ట్|ಪೇಸ್ಟ್|পেস্ট|colgate|कोलगेट|पेस्ट|কোলগেট|టూత్ పేస్ట్|కోల్గేట్|ಕೋಲ್ಗೇಟ್|கோல்கேட்|કોલગેટ'],
+ ['Shampoo','pc',2,100,20,'शैम्पू|শ্যাম্পু|షాంపూ|ಶಾಂಪೂ|ஷாம்பு|શેમ્પૂ'],
+ ['Onion','kg',40,30,8,'pyaz|ఆనియన్|अनियन|ಆನಿಯನ್|pyaaz|kanda|प्याज|कांदा|পেঁয়াজ|ఉల్లిపాయ|ఉల్లిపాయలు|ಈರುಳ್ಳಿ|வெங்காயம்|ડુંગળી|ഉള്ളി|ਪਿਆਜ਼'],
+ ['Potato','kg',30,40,10,'aloo|పొటాటో|पोटैटो|aalu|batata|आलू|बटाटा|আলু|బంగాళదుంప|ఆలూ|ಆಲೂಗಡ್ಡೆ|உருளைக்கிழங்கு|બટાકા|ഉരുളക്കിഴങ്ങ്|ਆਲੂ'],
+ ['Haldi','pkt',30,20,5,'turmeric|हल्दी|हळद|হলুদ|పసుపు|ಅರಿಶಿನ|மஞ்சள்|હળદર|മഞ്ഞൾ|ਹਲਦੀ'],
+ ['Chilli powder','pkt',40,20,5,'mirch|చిల్లీ|चिली|mirchi|chilli|लाल मिर्च|मिर्च|मिरची|লঙ্কা|মরিচ|మిర్చి|కారం|ಖಾರದ ಪುಡಿ|ಮೆಣಸಿನ ಪುಡಿ|மிளகாய்|મરચું|മുളക്|ਮਿਰਚ'],
+ ['Matchbox','pc',2,100,20,'machis|माचिस|দেশলাই|অগ্গিপెట్టె|అగ్గిపెట్టె|ಬೆಂಕಿಪೆಟ್ಟಿಗೆ|தீப்பெட்டி|દીવાસળી|ਮਾਚਿਸ'],
+ ['Cold drink','pc',40,24,6,'coke|pepsi|thums up|कोल्ड ड्रिंक|কোল্ড ড্রিংক|కూల్ డ్రింక్|ಕೂಲ್ ಡ್ರಿಂಕ್|கூல் ட்ரிங்க்'],
+ ['Chips','pkt',20,40,10,'lays|kurkure|चिप्स|কুরকুরে|চিপস|చిప్స్|ಚಿಪ್ಸ್|சிப்ஸ்|ચિપ્સ']
+];
+const seedItems=()=>SEED.map((r,i)=>({id:'i'+(i+1),name:r[0],unit:r[1],price:r[2],cost:Math.round(r[2]*0.85*100)/100,stock:r[3],sold:0,min:r[4],aliases:r[5].split('|')}));
+
+let items=LS.get('items',null)||seedItems();
+items.forEach(it=>{if(it.cost==null)it.cost=Math.round(it.price*0.85*100)/100});
+let bills=LS.get('bills',[]);
+let customers=LS.get('customers',{});
+// >>> Put your shop's UPI ID here so the QR always shows directly <<<
+const SHOP_UPI='';                 // <-- your shop's UPI ID, e.g. 'harikirana@okaxis'
+const SHOP_NAME='My Kirana Store'; // <-- your shop name
+let settings=Object.assign({lang:'te-IN',shop:SHOP_NAME,upi:'',payee:''},LS.get('settings',{}));
+if(!settings.upi)settings.upi=SHOP_UPI;
+if(!['te-IN','hi-IN','en-IN'].includes(settings.lang))settings.lang='te-IN';
+let cart=[],pendingUnknown=[];
+const save=()=>{LS.set('items',items);LS.set('bills',bills);LS.set('customers',customers);LS.set('settings',settings)};
+const byId=id=>items.find(i=>i.id===id);
+const stepOf=it=>(it.unit==='kg'||it.unit==='L')?0.5:1;
+
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
+
+/* ---------- header / language ---------- */
+function renderHeader(){
+  $('#shopName').textContent=settings.shop||'My Kirana Store';
+  $('#todayLbl').textContent=new Date().toLocaleDateString(settings.lang,{weekday:'short',day:'numeric',month:'short'});
+  const opts=LANGS.map(([c,n])=>`<option value="${c}"${c===settings.lang?' selected':''}>${esc(n)}</option>`).join('');
+  $('#lang').innerHTML=opts;$('#sLang').innerHTML=opts;
+}
+function setLang(v){settings.lang=v;save();renderHeader();I18N.setLang(v);renderStrip();renderSugg();renderTeach();renderCart();
+  if(!$('#v-stock').hidden)renderStock();if(!$('#v-today').hidden)renderSummary();}
+$('#lang').addEventListener('change',e=>setLang(e.target.value));
+$('#sLang').addEventListener('change',e=>setLang(e.target.value));
+
+/* ---------- speech recognition ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,listening=false,recMode='bill',gen=0,netRetry=0;
+const ui=m=>m==='bill'?{heard:$('#heard'),msg:$('#micMsg'),btn:$('#mic')}:{heard:$('#heardStock'),msg:$('#micMsgStock'),btn:$('#micStock')};
+function stopListening(){listening=false;gen++;if(rec){try{rec.abort()}catch(e){}rec=null}['bill','stock'].forEach(m=>ui(m).btn.classList.remove('on'))}
+function listen(mode){
+  const u=ui(mode);u.msg.textContent='';
+  if(!SR){u.msg.textContent='Voice input needs Google Chrome (on Android or computer). You can type instead.';return}
+  if(listening&&recMode===mode){listening=false;if(rec){try{rec.stop()}catch(e){}}else u.btn.classList.remove('on');u.heard.textContent='Mic off. Tap to start again.';return}
+  stopListening();recMode=mode;listening=true;netRetry=0;startRec();
+}
+function startRec(){
+  const my=++gen,mode=recMode,u=ui(mode),r=new SR();rec=r;
+  r.lang=settings.lang;r.interimResults=true;r.maxAlternatives=4;r.continuous=true;
+  u.btn.classList.add('on');u.heard.textContent='Listening… say items one after another. Tap the mic to stop.';
+  // Some languages (e.g. Telugu) can keep a phrase "in progress" for a long time: if it stops changing for 1.5 s, use it.
+  const handle=mode==='bill'?handleBillText:handleStockText,done=new Set();let pend=null;
+  const flush=()=>{if(!pend)return;clearTimeout(pend.timer);const p=pend;pend=null;done.add(p.key);handle(p.alts)};
+  r.onresult=e=>{netRetry=0;u.msg.textContent='';for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];
+    const alts=Array.from({length:res.length},(_,k)=>res[k].transcript).filter(s=>s.trim());if(!alts.length)continue;
+    u.heard.textContent='“'+alts[0].trim()+'”';
+    if(done.has(i))continue;
+    if(res.isFinal){if(pend&&pend.key===i){clearTimeout(pend.timer);pend=null}done.add(i);handle(alts)}
+    else{if(pend&&pend.key!==i)flush();if(pend)clearTimeout(pend.timer);pend={key:i,alts,timer:setTimeout(flush,1500)}}}};
+  r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;
+    if(e.error==='network'&&netRetry<3){netRetry++;u.heard.textContent='Reconnecting voice… keep speaking in a moment';return}
+    listening=false;
+    u.msg.textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Microphone is blocked. Open the app in its own Chrome tab and allow the mic.':e.error==='network'?'Voice needs internet in Chrome. Check the connection.':'Voice error: '+e.error};
+  r.onend=()=>{if(my!==gen)return;flush();rec=null;
+    if(listening)setTimeout(()=>{if(listening&&my===gen)startRec()},netRetry?700*netRetry:150);else{u.btn.classList.remove('on');u.heard.textContent='Mic off. Tap to start again.'}};
+  try{r.start()}catch(err){listening=false;u.btn.classList.remove('on');u.msg.textContent='Could not start the microphone.'}
+}
+$('#mic').addEventListener('click',()=>listen('bill'));
+$('#micStock').addEventListener('click',()=>listen('stock'));
+
+/* ---------- billing ---------- */
+function addToCart(id,qty){
+  if(!(qty>0))return;
+  const l=cart.find(c=>c.id===id);
+  if(l)l.qty=Math.round((l.qty+qty)*1000)/1000;else cart.push({id,qty});
+}
+const logs=[];
+function logLine(heard,result,miss){logs.unshift({heard,result,miss});logs.length=Math.min(logs.length,4);
+  $('#log').innerHTML=logs.map(l=>`<div class="${l.miss?'miss':''}"><span>“${esc(l.heard)}”</span><b>${esc(l.result)}</b></div>`).join('')}
+function leftoverWords(text){return normText(text).split(' ').filter(t=>t&&!STOP.has(t)&&!(t in NUMW)&&!(t in FRAC)&&!(t in UNITW)&&!/^\d/.test(t)).join(' ')}
+let held=null,lastAdd=null;
+function handleBillText(alts){
+  const now=Date.now();
+  if(held&&now-held.at<7000)alts=alts.map(a=>held.text+' '+a);
+  held=null;
+  const p=bestParse(alts,items),heard=(p.text||alts[0]||'').trim();
+  if(!p.lines.length&&!p.unknown.length&&heard&&!leftoverWords(heard)){
+    // only a number was heard: "sugar…" then "2 kg" fixes the last item; "2 kg…" then "sugar" waits for the item
+    const it=lastAdd&&byId(lastAdd.id),l=it&&cart.find(c=>c.id===lastAdd.id);
+    if(l&&!lastAdd.explicit&&now-lastAdd.at<6000){
+      const q=parseOrder(it.name+' '+heard,items).lines[0];
+      if(q&&q.qty>0){l.qty=Math.round((l.qty-lastAdd.qty+q.qty)*1000)/1000;if(l.qty<=0)cart.splice(cart.indexOf(l),1);
+        lastAdd=null;logLine(heard,'→ '+fq(q.qty)+' '+it.unit+' '+it.name,false);renderCart();return}
+    }
+    held={text:heard,at:now};logLine(heard,'Got the number… now say the item',false);return;
+  }
+  p.lines.forEach(l=>addToCart(l.id,l.qty));
+  lastAdd=p.lines.length===1?{...p.lines[0],at:now}:null;
+  if(!p.lines.length&&!p.unknown.length){const w=leftoverWords(heard);if(w)p.unknown.push({text:w,qty:null,unit:null})}
+  pendingUnknown.push(...p.unknown);
+  if(p.lines.length)logLine(heard,'+ '+p.lines.map(l=>fq(l.qty)+' '+byId(l.id).unit+' '+byId(l.id).name).join(', '),false);
+  else if(p.unknown.length)logLine(heard,'Not recognised. Teach it below',true);
+  renderTeach();renderCart();
+}
+$('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value.trim();if(!v)return;handleBillText([v]);$('#typeIn').value='';renderSugg()});
+$('#typeIn').addEventListener('input',renderSugg);
+function renderSugg(){
+  const q=normText($('#typeIn').value).split(' ').pop()||'';
+  let list;
+  if(q.length>=2&&!/^\d/.test(q))list=items.filter(it=>[it.name,...it.aliases].some(n=>normText(n).includes(q))).slice(0,8);
+  else list=[...items].sort((a,b)=>b.sold-a.sold).slice(0,8);
+  $('#sugg').innerHTML=list.map(it=>`<button class="chip" data-add="${esc(it.id)}">+ ${esc(it.name)} <small>${money(it.price)}/${esc(it.unit)}</small></button>`).join('');
+}
+$('#sugg').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const it=byId(b.dataset.add);addToCart(it.id,stepOf(it)===0.5?1:1);
+  const inp=$('#typeIn');if(/\S$/.test(inp.value)&&!/^\d/.test(normText(inp.value).split(' ').pop()||''))inp.value='';renderSugg();renderCart()});
+function renderTeach(){
+  $('#teach').innerHTML=pendingUnknown.map((u,i)=>`<div class="teach"><p>Didn’t recognise <b>“${esc(u.text)}”</b>${u.qty!=null?` (qty ${esc(fq(u.qty))}${u.unit?' '+esc(u.unit):''})`:''}. Which item is it? The app will remember this word.</p>
+   <div class="teachrow"><select data-ti="${i}" aria-label="Choose item"><option value="">Choose item…</option>${items.map(it=>`<option value="${esc(it.id)}">${esc(it.name)}</option>`).join('')}</select>
+   <button class="btn" data-teach="${i}">Save &amp; add</button><button class="btn ghost" data-skip="${i}">Skip</button></div></div>`).join('');
+}
+$('#teach').addEventListener('click',e=>{
+  const t=e.target.closest('[data-teach]'),s=e.target.closest('[data-skip]');
+  if(t){const i=+t.dataset.teach,sel=$(`#teach select[data-ti="${i}"]`);if(!sel.value){sel.focus();return}
+    const it=byId(sel.value),u=pendingUnknown[i];
+    if(!it.aliases.includes(u.text))it.aliases.push(u.text);
+    addToCart(it.id,resolveQty(u.qty,u.unit,it));pendingUnknown.splice(i,1);save();toast('Learned “'+u.text+'” = '+it.name);renderTeach();renderCart()}
+  if(s){pendingUnknown.splice(+s.dataset.skip,1);renderTeach()}
+});
+const cartTotal=()=>Math.round(cart.reduce((s,l)=>s+l.qty*byId(l.id).price,0)*100)/100;
+function renderCart(){
+  cart=cart.filter(l=>byId(l.id));
+  const el=$('#cart');
+  if(!cart.length)el.innerHTML='<div class="empty">No items yet. Speak or type to start a bill.</div>';
+  else el.innerHTML='<div class="lines">'+cart.map((l,i)=>{const it=byId(l.id),short=it.stock<l.qty;
+    return `<div class="line"><div class="ln-name"><b>${esc(it.name)}</b><small>${money(it.price)} / ${esc(it.unit)}${short?` · <span class="bad">only ${esc(fq(it.stock))} left</span>`:''}</small></div>
+    <div class="qty"><button data-dec="${i}" aria-label="Less">−</button><input inputmode="decimal" data-q="${i}" value="${esc(fq(l.qty))}" aria-label="Quantity"><span>${esc(it.unit)}</span><button data-inc="${i}" aria-label="More">+</button></div>
+    <b class="amt">${money(l.qty*it.price)}</b><button class="x" data-del="${i}" aria-label="Remove">×</button></div>`}).join('')+'</div><button class="btn ghost clear" id="clearCart">Clear bill</button>';
+  $('#cartCount').textContent=cart.length;$('#cartTotal').textContent=money(cartTotal());
+}
+$('#cart').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='clearCart'){cart=[];pendingUnknown=[];renderTeach();renderCart();return}
+  const d=b.dataset;
+  if(d.inc!=null){const l=cart[+d.inc];l.qty=Math.round((l.qty+stepOf(byId(l.id)))*1000)/1000}
+  if(d.dec!=null){const l=cart[+d.dec],s=stepOf(byId(l.id));if(l.qty-s<=0)cart.splice(+d.dec,1);else l.qty=Math.round((l.qty-s)*1000)/1000}
+  if(d.del!=null)cart.splice(+d.del,1);
+  renderCart();
+});
+$('#cart').addEventListener('change',e=>{const i=e.target.dataset.q;if(i==null)return;const v=parseFloat(normText(e.target.value));if(v>0)cart[+i].qty=v;else cart.splice(+i,1);renderCart()});
+
+/* ---------- payment ---------- */
+const modal=$('#modal'),sheet=$('#sheet');
+const openModal=html=>{sheet.innerHTML=html;modal.hidden=false};
+const closeModal=()=>{modal.hidden=true;sheet.innerHTML=''};
+modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal()});
+const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===10)d='91'+d;return d};
+let payCtx=null;
+const validPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===12&&d.startsWith('91'))d=d.slice(2);if(d.length===11&&d.startsWith('0'))d=d.slice(1);return /^[6-9]\d{9}$/.test(d)?'91'+d:''};
+$('#payBtn').addEventListener('click',()=>{
+  stopListening();
+  if(!cart.length){toast('Add items to the bill first');return}
+  payCtx={phone:'',name:''};
+  openModal(`<h3>Total <span class="big">${money(cartTotal())}</span></h3>
+   <label>Customer WhatsApp number (optional)<input id="cPhone" inputmode="tel" placeholder="10-digit mobile" list="custList" autocomplete="off"></label>
+   <datalist id="custList">${Object.entries(customers).map(([p,n])=>`<option value="${esc(p.slice(-10))}">${esc(n)}</option>`).join('')}</datalist>
+   <p class="hint" id="phoneHint" style="margin:-6px 0 12px">Only needed to send the bill on WhatsApp.</p>
+   <label>Customer name (optional)<input id="cName" placeholder="Used in the announcement"></label>
+   <div class="paygrid"><button class="btn pay cash" id="payCash">Cash</button><button class="btn pay upi" id="payUpi">UPI QR</button></div>
+   <button class="btn ghost" style="width:100%" id="mClose">Back to bill</button>`);
+  const inp=$('#cPhone');
+  inp.addEventListener('input',()=>{const p=validPhone(inp.value),ok=!!p,typed=inp.value.replace(/\D/g,'').length>0;
+    $('#payCash').disabled=typed&&!ok;$('#payUpi').disabled=typed&&!ok;
+    $('#phoneHint').textContent=ok?'✓ Bill will be sent to +'+p:(typed?'Finish the 10-digit number, or clear it to skip':'Only needed to send the bill on WhatsApp.');
+    $('#phoneHint').className=ok?'hint okc':(typed?'hint bad':'hint');
+    if(ok&&customers[p]&&!$('#cName').value)$('#cName').value=customers[p]});
+});
+function grabCust(){const p=$('#cPhone');if(!p)return;payCtx.phone=validPhone(p.value);payCtx.bad=!payCtx.phone&&p.value.replace(/\D/g,'').length>0;payCtx.name=($('#cName')?.value||'').trim()}
+sheet.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.id==='mClose')closeModal();
+  if(b.id==='payCash'){grabCust();if(payCtx.bad){toast('Enter a valid 10-digit mobile number');return}confirmPay('cash')}
+  if(b.id==='payUpi'){grabCust();if(payCtx.bad){toast('Enter a valid 10-digit mobile number');return}showUpi()}
+  if(b.id==='saveUpi'){const v=$('#upiQuick').value.trim();if(!/^[\w.\-]+@[\w.\-]+$/.test(v)){toast('Enter a UPI ID like name@bank');return}settings.upi=v;save();showUpi()}
+  if(b.id==='upiDone')confirmPay('upi');
+  if(b.id==='newBill')closeModal();
+  if(b.id==='retryWa')trySend(curBill);
+});
+function showUpi(){
+  const total=cartTotal();
+  if(!settings.upi){openModal(`<h3>Set your UPI ID</h3><p>Add it once, and every bill gets a QR with the amount filled in.</p>
+    <label>UPI ID<input id="upiQuick" placeholder="shopname@okaxis" autocapitalize="off"></label>
+    <div class="stack"><button class="btn" id="saveUpi">Save and show QR</button><button class="btn ghost" id="mClose">Cancel</button></div>`);return}
+  const link=`upi://pay?pa=${encodeURIComponent(settings.upi)}&pn=${encodeURIComponent(settings.payee||settings.shop)}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill '+(todayBills().length+1))}`;
+  openModal(`<h3>Scan to pay <span class="big">${money(total)}</span></h3>
+    <div class="qrbox" id="qr"></div>
+    <p class="center hint">Pay to ${esc(settings.upi)} using any UPI app</p>
+    <div class="stack" style="margin-top:12px"><button class="btn okb big" id="upiDone">✓ UPI payment received</button>
+    <button class="btn ghost" id="payCash">Customer paid cash instead</button><button class="btn ghost" id="mClose">Back to bill</button></div>`);
+  const box=$('#qr');
+  if(window.QRCode){try{new QRCode(box,{text:link,width:220,height:220,colorDark:'#000',colorLight:'#fff',correctLevel:QRCode.CorrectLevel.M})}catch(err){box.textContent='Could not draw the QR.'}}
+  else box.innerHTML=`<p style="color:#000;max-width:220px">QR needs internet the first time the app opens. On this phone you can <a href="${esc(link)}">open a UPI app</a>.</p>`;
+}
+const todayBills=()=>bills.filter(b=>isoDay(new Date(b.ts))===isoDay(new Date()));
+function syncBill(b){try{fetch('/api/bills',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).catch(()=>{})}catch(e){}}
+async function pullBills(){
+  try{const r=await fetch('/api/bills');if(!r.ok)return;const srv=await r.json();if(!Array.isArray(srv))return;
+    const have=new Set(bills.map(b=>b.id)),onSrv=new Set(srv.map(b=>b.id));let added=0;
+    for(const b of srv)if(!have.has(b.id)&&b&&Array.isArray(b.lines)){bills.push(b);added++}
+    bills.filter(b=>!onSrv.has(b.id)).forEach(syncBill);
+    if(added){bills.sort((a,b)=>a.ts-b.ts);save();renderStrip();if(!$('#v-today').hidden)renderSummary()}
+  }catch(e){}
+}
+function confirmPay(mode){
+  const total=cartTotal();
+  const bill={key:Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''),id:Date.now(),no:todayBills().length+1,ts:Date.now(),mode,total,phone:normPhone(payCtx.phone),name:payCtx.name,
+    lines:cart.map(l=>{const it=byId(l.id);return{id:it.id,name:it.name,unit:it.unit,price:it.price,cost:it.cost||0,qty:l.qty}})};
+  bill.lines.forEach(l=>{const it=byId(l.id);it.stock=Math.round((it.stock-l.qty)*1000)/1000;it.sold=Math.round((it.sold+l.qty)*1000)/1000});
+  if(bill.phone&&bill.name)customers[bill.phone]=bill.name;
+  bills.push(bill);save();syncBill(bill);
+  announce(mode,total,bill.name);
+  cart=[];pendingUnknown=[];renderTeach();renderCart();renderSugg();renderStrip();
+  curBill=bill;
+  openModal(`<div class="center"><div class="done">✓</div><h3 style="justify-content:center">${money(total)} received · ${mode==='upi'?'UPI':'Cash'}</h3></div>
+    <div class="wastat" id="waStat">${bill.phone?'Sending PDF bill on WhatsApp to +'+esc(bill.phone)+'…':'No WhatsApp number. Add one to send the bill (optional):'}</div>
+    ${bill.phone?'':'<input id="lateP" inputmode="tel" placeholder="10-digit mobile" style="margin-bottom:10px" aria-label="Customer WhatsApp number">'}
+    <div class="stack"><a class="wa" id="waLink" data-bill="${bill.id}" target="_blank" rel="noopener" hidden href="${esc(waLink(bill,bill.phone))}">Send on WhatsApp</a>
+    <button class="btn ghost" id="retryWa" hidden>Try sending again</button>
+    <button class="btn" id="newBill">New bill</button></div>`);
+  if(bill.phone){trySend(bill);return}
+  bill.wa='';
+  $('#lateP').addEventListener('input',e=>{const p=validPhone(e.target.value),a=$('#waLink');
+    if(!p){a.hidden=true;return}
+    bill.phone=p;a.href=waLink(bill,p);a.hidden=false;if(bill.name)customers[p]=bill.name;save();syncBill(bill);
+    if(serverInfo.whatsapp)trySend(bill);else{$('#waStat').textContent='Tap Send to open +'+p+'’s WhatsApp chat with the bill ready.'}});
+}
+let curBill=null,serverInfo={publicUrl:'',whatsapp:false};
+// Tapping "Send on WhatsApp" opens the customer's chat; count the bill as sent from then on.
+document.addEventListener('click',e=>{
+  const a=e.target.closest('a.wa[data-bill]');if(!a)return;
+  const b=bills.find(x=>String(x.id)===a.dataset.bill);if(!b)return;
+  b.wa='sent';b.waVia='manual';b.waErr='';save();syncBill(b);
+  const st=$('#waStat');if(st&&curBill===b){st.textContent='✓ Sent on WhatsApp to +'+b.phone;st.className='wastat okc'}
+  if(!$('#v-today').hidden)setTimeout(renderSummary,300);
+});
+fetch('/api/status').then(r=>r.json()).then(j=>{serverInfo.publicUrl=(j.publicUrl||'').replace(/\/+$/,'');serverInfo.whatsapp=!!j.whatsapp}).catch(()=>{});
+async function sendBill(b){
+  try{
+    const r=await fetch('/api/send-bill',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      phone:b.phone,shop:settings.shop,no:b.no,total:(b.total%1?b.total.toFixed(2):String(b.total)),mode:b.mode==='upi'?'UPI':'Cash',
+      items:b.lines.map(l=>`${l.name} ${fq(l.qty)} ${l.unit} = Rs.${Math.round(l.qty*l.price*100)/100}`).join(', '),text:billText(b),
+      bill:{no:b.no,ts:b.ts,mode:b.mode,total:b.total,phone:b.phone,name:b.name,lines:b.lines}})});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok&&j.ok){b.wa='sent';b.waErr=''}else{b.waErr=j.error||('Server error '+r.status);b.wa=/not set up/i.test(b.waErr)?'off':'fail'}
+  }catch(e){b.wa='fail';b.waErr='App server not running (start it with node server.js or docker compose up)'}
+  save();syncBill(b);return b;
+}
+async function trySend(b){
+  const st=$('#waStat');if(st){st.textContent='Sending bill on WhatsApp to +'+b.phone+'…';st.className='wastat'}
+  $('#retryWa')&&($('#retryWa').hidden=true);
+  await sendBill(b);
+  if(curBill!==b||!$('#waStat'))return;
+  if(b.wa==='sent'){$('#waStat').textContent='✓ PDF bill sent on WhatsApp to +'+b.phone;$('#waStat').className='wastat okc';$('#waLink').hidden=true}
+  else{const off=/not set up/i.test(b.waErr||'');
+    $('#waStat').textContent=off?'Tap Send to open +'+b.phone+'’s WhatsApp chat with the bill ready.':'Couldn’t send automatically: '+b.waErr;
+    $('#waStat').className=off?'wastat':'wastat bad';$('#waLink').hidden=false;$('#retryWa').hidden=off}
+  if(!$('#v-today').hidden)renderSummary();
+}
+// WhatsApp bill text, in the app's chosen language (Telugu / Hindi / English)
+const BILL_WORDS={te:['బిల్','మొత్తం','చెల్లింపు','నగదు','PDF బిల్','మా దుకాణంలో కొన్నందుకు ధన్యవాదాలు!'],
+  hi:['बिल','कुल','भुगतान','नकद','PDF बिल','खरीदारी के लिए धन्यवाद!'],
+  en:['Bill','Total','Paid by','Cash','PDF bill','Thank you for shopping with us!']};
+function billText(b){
+  const d=new Date(b.ts),lg=settings.lang.slice(0,2),W=BILL_WORDS[lg]||BILL_WORDS.en,tr=s=>window.I18N?I18N.tr(s):s;
+  return `*${tr(settings.shop)}*\n${W[0]} #${b.no} · ${d.toLocaleDateString(settings.lang)} ${d.toLocaleTimeString(settings.lang,{hour:'numeric',minute:'2-digit'})}\n\n`+
+   b.lines.map(l=>`${tr(l.name+'  '+fq(l.qty)+' '+l.unit)} × ₹${l.price} = ${money(l.qty*l.price)}`).join('\n')+
+   `\n\n*${W[1]}: ${money(b.total)}*\n${W[2]}: ${b.mode==='upi'?'UPI':W[3]}`+
+   (serverInfo.publicUrl&&b.key?`\n\n${W[4]}: ${serverInfo.publicUrl}/b/${b.id}-${b.key}.pdf`:'')+'\n\n'+W[5];
+}
+const waLink=(b,p)=>(p&&p.length>=12?`https://wa.me/${p}`:'https://wa.me/')+'?text='+encodeURIComponent(billText(b));
+
+/* ---------- announcement ---------- */
+function announce(mode,amt,name){
+  if(!('speechSynthesis' in window))return;
+  const base=settings.lang.split('-')[0],voices=speechSynthesis.getVoices();
+  let v=voices.find(x=>x.lang.replace('_','-').toLowerCase().startsWith(base+'-')||x.lang.toLowerCase()===base);
+  let lang=settings.lang,t=SAY[base]||SAY.en;
+  if(!v&&base!=='en'&&voices.length){v=voices.find(x=>/^en[-_]in/i.test(x.lang))||voices.find(x=>/^en/i.test(x.lang));t=SAY.en;lang='en-IN'}
+  const a=amt%1===0?String(amt):amt.toFixed(2);
+  const tpl=t[(mode==='upi'?2:0)+(name?1:0)];
+  const text=tpl.replace('{a}',a).replace('{n}',name);
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang;if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}catch(e){}
+  const fell=base!=='en'&&lang==='en-IN';
+  if(fell&&!announce.warned){announce.warned=true;toast(base==='te'?'No Telugu voice on this device, so English was used. Open the app in Microsoft Edge or on an Android phone.':'No Hindi voice on this device, so English was used. Open the app in Microsoft Edge or on an Android phone.')}
+  return !fell;
+}
+function voiceInfo(){
+  const el=$('#voiceHint');if(!el||!('speechSynthesis' in window))return;
+  const base=settings.lang.split('-')[0],vs=speechSynthesis.getVoices();
+  if(base==='en'){el.textContent='';return}
+  const v=vs.find(x=>x.lang.replace('_','-').toLowerCase().startsWith(base+'-')||x.lang.toLowerCase()===base);
+  const nm=base==='te'?'Telugu':'Hindi';
+  el.textContent=v?'✓ '+nm+' voice found: '+v.name:(vs.length?'No '+nm+' voice on this device, so announcements are in English. Microsoft Edge or an Android phone usually has one.':'');
+  el.className=v?'hint okc':'hint bad';
+}
+if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{speechSynthesis.getVoices();voiceInfo()}}
+$('#testVoice').addEventListener('click',()=>{announce.warned=false;announce('upi',245,'Ramesh');voiceInfo()});
+
+/* ---------- stock ---------- */
+function handleStockText(alts){
+  const p=bestParse(alts,items);
+  p.lines.forEach(l=>{const it=byId(l.id);it.stock=Math.round((it.stock+l.qty)*1000)/1000});
+  if(p.lines.length){save();toast('Stock added: '+p.lines.map(l=>fq(l.qty)+' '+byId(l.id).unit+' '+byId(l.id).name).join(', '))}
+  if(p.unknown.length)$('#micMsgStock').textContent='Didn’t recognise “'+p.unknown.map(u=>u.text).join('”, “')+'”. Add it as a local name in Edit.';
+  else if(!p.lines.length)$('#micMsgStock').textContent='Heard “'+(alts[0]||'').trim()+'” but found no item. Say the item name with the quantity.';
+  renderStock();
+}
+function renderStock(){
+  const q=normText($('#stockSearch').value);
+  const low=items.filter(it=>it.stock<=it.min);
+  $('#lowList').innerHTML=low.length?`<div class="lowbox"><b>Running low (${low.length})</b><div class="chips">${low.map(it=>`<button class="chip" data-rs="${esc(it.id)}">${esc(it.name)} · ${esc(fq(Math.max(it.stock,0)))} ${esc(it.unit)} left</button>`).join('')}</div></div>`:'';
+  const list=items.filter(it=>!q||[it.name,...it.aliases].some(n=>normText(n).includes(q)));
+  $('#stockList').innerHTML=list.length?list.map(it=>{const total=Math.max(it.stock,0)+it.sold,leftPct=total?Math.max(it.stock,0)/total*100:0,isLow=it.stock<=it.min;
+    return `<div class="sitem${isLow?' low':''}"><div class="shead"><b>${esc(it.name)}</b><span>${money(it.price)} / ${esc(it.unit)}</span></div>
+     <div class="bar" title="Left"><i style="width:${leftPct.toFixed(1)}%"></i></div>
+     <div class="snums"><span>Left <b class="${isLow?'bad':''}">${esc(fq(it.stock))} ${esc(it.unit)}</b></span><span>Sold <b>${esc(fq(it.sold))}</b></span><span>${Math.round(100-leftPct)}% finished</span><span>Alert below ${esc(fq(it.min))}</span><span>Profit ${money(it.price-(it.cost||0))}/${esc(it.unit)}</span></div>
+     <div class="sact"><button class="btn" data-rs="${esc(it.id)}">+ Restock</button><button class="btn ghost" data-ed="${esc(it.id)}">Edit</button></div></div>`}).join(''):'<div class="empty">No items match.</div>';
+}
+$('#stockSearch').addEventListener('input',renderStock);
+document.addEventListener('click',e=>{
+  const rs=e.target.closest('[data-rs]'),ed=e.target.closest('[data-ed]');
+  if(rs)openRestock(rs.dataset.rs);
+  if(ed)openEdit(ed.dataset.ed);
+});
+$('#addItemBtn').addEventListener('click',()=>openEdit(null));
+function openRestock(id){
+  const it=byId(id);
+  openModal(`<h3>Restock ${esc(it.name)}</h3><p class="hint">Now ${esc(fq(it.stock))} ${esc(it.unit)} left</p>
+   <label>Quantity received (${esc(it.unit)})<input id="rsQty" inputmode="decimal" value=""></label>
+   <div class="chips">${[5,10,20,50].map(n=>`<button class="chip" data-rq="${n}">+${n}</button>`).join('')}</div>
+   <div class="stack"><button class="btn" id="rsSave">Add to stock</button><button class="btn ghost" id="mClose">Cancel</button></div>`);
+  sheet.onclick=e=>{const c=e.target.closest('[data-rq]');if(c){const inp=$('#rsQty');inp.value=fq((parseFloat(inp.value)||0)+ +c.dataset.rq)}
+    if(e.target.id==='rsSave'){const v=parseFloat(normText($('#rsQty').value));if(!(v>0)){toast('Enter a quantity');return}it.stock=Math.round((it.stock+v)*1000)/1000;save();sheet.onclick=null;closeModal();toast('Added '+fq(v)+' '+it.unit+' '+it.name);renderStock()}
+    if(e.target.id==='mClose')sheet.onclick=null};
+  setTimeout(()=>$('#rsQty')?.focus(),50);
+}
+function openEdit(id){
+  const it=id?byId(id):{name:'',unit:'pkt',price:'',cost:'',stock:'',min:5,aliases:[]};
+  openModal(`<h3>${id?'Edit item':'New item'}</h3>
+   <label>Name<input id="eName" value="${esc(it.name)}"></label>
+   <div class="stats" style="margin:0"><label>Unit<select id="eUnit">${['kg','L','pkt','pc'].map(u=>`<option${u===it.unit?' selected':''}>${u}</option>`).join('')}</select></label>
+   <label>Selling price (₹)<input id="ePrice" inputmode="decimal" value="${esc(it.price)}"></label>
+   <label>Buying price (₹)<input id="eCost" inputmode="decimal" value="${esc(it.cost??'')}"></label>
+   <label>Stock left<input id="eStock" inputmode="decimal" value="${esc(it.stock)}"></label>
+   <label>Alert below<input id="eMin" inputmode="decimal" value="${esc(it.min)}"></label></div>
+   <label>Local names (comma separated)<input id="eAli" value="${esc(it.aliases.join(', '))}"><p class="hint">Any language: cheeni, चीनी, চিনি, చక్కెర…</p></label>
+   <div class="stack"><button class="btn" id="eSave">Save</button>${id?'<button class="btn danger" id="eDel">Delete item</button>':''}<button class="btn ghost" id="mClose">Cancel</button></div>`);
+  let delArm=false;
+  sheet.onclick=e=>{
+    if(e.target.id==='eSave'){
+      const name=$('#eName').value.trim(),price=parseFloat($('#ePrice').value);
+      if(!name||!(price>=0)){toast('Name and price are needed');return}
+      const data={name,unit:$('#eUnit').value,price,cost:parseFloat($('#eCost').value)||0,stock:parseFloat($('#eStock').value)||0,min:parseFloat($('#eMin').value)||0,aliases:$('#eAli').value.split(',').map(s=>s.trim()).filter(Boolean)};
+      if(id)Object.assign(it,data);else items.push({id:'i'+Date.now(),sold:0,...data});
+      save();sheet.onclick=null;closeModal();renderStock();renderSugg();toast('Saved '+name)}
+    if(e.target.id==='eDel'){if(!delArm){delArm=true;e.target.textContent='Tap again to delete';return}
+      items=items.filter(x=>x.id!==id);save();sheet.onclick=null;closeModal();renderStock();renderSugg();renderCart();toast('Deleted')}
+    if(e.target.id==='mClose')sheet.onclick=null;
+  };
+}
+
+/* ---------- sales summary ---------- */
+const lineCost=l=>l.cost!=null?l.cost:((byId(l.id)||{}).cost||0);
+function dayStats(list){
+  const s={n:list.length,tot:0,cash:0,upi:0,cost:0};
+  list.forEach(b=>{s.tot+=b.total;s[b.mode]+=b.total;b.lines.forEach(l=>s.cost+=l.qty*lineCost(l))});
+  s.profit=Math.round((s.tot-s.cost)*100)/100;return s;
+}
+function renderStrip(){
+  const s=dayStats(todayBills());
+  $('#todayStrip').innerHTML=`<span>Today <b>${s.n}</b> bills</span><span>Collected <b>${money(s.tot)}</b></span><span>${s.profit>=0?'Profit':'Loss'} <b class="${s.profit>=0?'okc':'bad'}">${money(Math.abs(s.profit))}</b></span>`;
+}
+$('#todayStrip').addEventListener('click',()=>show('today'));
+let sumMode=LS.get('sumMode','day');
+function renderSummary(){
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sm===sumMode));
+  $('#dayPick').hidden=sumMode!=='day';$('#monthPick').hidden=sumMode!=='month';
+  $('#sumTitle').textContent='Records';
+  sumMode==='day'?renderToday():renderMonth();
+}
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{sumMode=b.dataset.sm;LS.set('sumMode',sumMode);renderSummary()}));
+$('#monthPick').addEventListener('change',renderMonth);
+function renderMonth(){
+  const mp=$('#monthPick');if(!mp.value)mp.value=isoDay(new Date()).slice(0,7);
+  const m=mp.value,mb=bills.filter(b=>isoDay(new Date(b.ts)).startsWith(m+'-'));
+  const byDay={};mb.forEach(b=>{(byDay[isoDay(new Date(b.ts))]||(byDay[isoDay(new Date(b.ts))]=[])).push(b)});
+  const rows=Object.keys(byDay).sort().map(d=>({d,s:dayStats(byDay[d])})),t=dayStats(mb);
+  const cust={};mb.forEach(b=>{if(!b.phone)return;const c=cust[b.phone]||(cust[b.phone]={name:'',n:0,tot:0});c.n++;c.tot+=b.total;if(b.name)c.name=b.name});
+  const cl=Object.entries(cust).sort((a,b)=>b[1].tot-a[1].tot);
+  const label=new Date(m+'-15T12:00:00').toLocaleDateString(settings.lang,{month:'long',year:'numeric'});
+  const pc=p=>`<span class="${p>=0?'okc':'bad'}">${p<0?'− ':''}${money(Math.abs(p))}</span>`;
+  $('#dayOut').innerHTML=`<div class="hero"><small>Total sales in ${esc(label)}</small><div class="fig">${money(t.tot)}</div>
+    <p>${t.n} bills on ${rows.length} day${rows.length===1?'':'s'} · ${t.profit>=0?'Profit':'Loss'} <b class="${t.profit>=0?'okc':'bad'}">${money(Math.abs(t.profit))}</b></p>
+    <div class="legend"><span><i class="dot" style="background:var(--brand)"></i>Cash <b>${money(t.cash)}</b></span><span><i class="dot" style="background:var(--ok)"></i>UPI <b>${money(t.upi)}</b></span></div></div>
+   <div class="card"><h3>Day by day</h3>${rows.length?`<div class="scroll"><table class="mtab"><thead><tr><th>Date</th><th>Bills</th><th>Sales</th><th>UPI</th><th>Cash</th><th>Profit</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr data-day="${r.d}"><td>${esc(new Date(r.d+'T12:00:00').toLocaleDateString(settings.lang,{weekday:'short',day:'numeric',month:'short'}))}</td><td>${r.s.n}</td><td>${money(r.s.tot)}</td><td>${money(r.s.upi)}</td><td>${money(r.s.cash)}</td><td>${pc(r.s.profit)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Month total</td><td>${t.n}</td><td>${money(t.tot)}</td><td>${money(t.upi)}</td><td>${money(t.cash)}</td><td>${pc(t.profit)}</td></tr></tfoot></table></div><p class="hint">Tap a day to open its bills.</p>`:'<p class="hint">No bills in this month.</p>'}</div>
+   <div class="card"><h3>Customers (${cl.length})</h3>${cl.length?cl.map(([p,c])=>`<div class="bl" style="display:flex;justify-content:space-between;gap:10px"><div><b>${esc(c.name||'Customer')}</b><small>+${esc(p)} · ${c.n} bill${c.n===1?'':'s'}</small></div><b>${money(c.tot)}</b></div>`).join(''):'<p class="hint">No customers this month.</p>'}</div>
+   <div class="stack"><button class="btn" id="mailMonth">Email ${esc(label)} report to Gmail</button></div>
+   <p class="hint">On the 1st of every month this report is emailed automatically, if Gmail is set up on the server.</p>`;
+}
+$('#dayOut').addEventListener('click',async e=>{
+  const tr=e.target.closest('tr[data-day]');if(tr){sumMode='day';LS.set('sumMode','day');$('#dayPick').value=tr.dataset.day;renderSummary();window.scrollTo(0,0);return}
+  if(e.target.id==='mailMonth')emailReport($('#monthPick').value,e.target);
+});
+async function emailReport(month,btn){
+  const old=btn.textContent;btn.disabled=true;btn.textContent='Sending…';
+  try{const r=await fetch('/api/send-report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month})});const j=await r.json().catch(()=>({}));
+    toast(r.ok&&j.ok?'✓ Report emailed to '+j.to:'Not sent: '+(j.error||'server error '+r.status))}
+  catch(err){toast('Not sent: the app server is not running')}
+  btn.disabled=false;btn.textContent=old;
+}
+function renderToday(){
+  const dp=$('#dayPick');if(!dp.value)dp.value=isoDay(new Date());
+  const d=dp.value,dayB=bills.filter(b=>isoDay(new Date(b.ts))===d);
+  const prevD=isoDay(new Date(new Date(d+'T12:00:00').getTime()-864e5)),prevB=bills.filter(b=>isoDay(new Date(b.ts))===prevD);
+  const s=dayStats(dayB),ps=dayStats(prevB),isToday=d===isoDay(new Date());
+  let cmp='';
+  if(ps.tot>0){const pct=Math.round((s.tot-ps.tot)/ps.tot*100);cmp=`<span class="${pct>=0?'okc':'bad'}">${pct>=0?'▲':'▼'} ${Math.abs(pct)}%</span> vs previous day (${money(ps.tot)})`}
+  else cmp='No sales on the previous day to compare.';
+  const agg={};dayB.forEach(b=>b.lines.forEach(l=>{const a=agg[l.name]||(agg[l.name]={q:0,amt:0,pr:0,unit:l.unit});a.q+=l.qty;a.amt+=l.qty*l.price;a.pr+=l.qty*(l.price-lineCost(l))}));
+  const top=Object.entries(agg).sort((a,b)=>b[1].amt-a[1].amt).slice(0,5),mx=top[0]?top[0][1].amt:1;
+  const lossItems=Object.entries(agg).filter(([,a])=>a.pr<0);
+  const margin=s.tot?Math.round(s.profit/s.tot*100):0;
+  $('#dayOut').innerHTML=`<div class="hero"><small>${isToday?'Total sales today':'Total sales on '+new Date(d+'T12:00:00').toLocaleDateString(settings.lang,{day:'numeric',month:'short'})}</small>
+    <div class="fig">${money(s.tot)}</div><p>${cmp}</p>
+    <div class="split" aria-hidden="true"><i style="width:${s.tot?s.cash/s.tot*100:0}%;background:var(--brand)"></i><i style="width:${s.tot?s.upi/s.tot*100:0}%;background:var(--ok)"></i></div>
+    <div class="legend"><span><i class="dot" style="background:var(--brand)"></i>Cash <b>${money(s.cash)}</b></span><span><i class="dot" style="background:var(--ok)"></i>UPI <b>${money(s.upi)}</b></span></div></div>
+   <div class="stats3">
+    <div class="stat"><small>Bills done</small><b>${s.n}</b></div>
+    <div class="stat"><small>Average bill</small><b>${money(s.n?Math.round(s.tot/s.n):0)}</b></div>
+    <div class="stat"><small>Credited to bank (UPI)</small><b class="okc">${money(s.upi)}</b></div>
+    <div class="stat"><small>Cash in drawer</small><b>${money(s.cash)}</b></div>
+    <div class="stat wide"><small>${s.profit>=0?'Profit':'Loss'} ${isToday?'today':'that day'} · sales ${money(s.tot)} − buying cost ${money(Math.round(s.cost*100)/100)}</small><b class="${s.profit>=0?'okc':'bad'}">${s.profit>=0?'':'− '}${money(Math.abs(s.profit))}</b> <small style="display:inline">${s.tot?margin+'% margin':''}</small></div>
+   </div>
+   ${lossItems.length?`<div class="lowbox"><b>Sold at a loss</b><p style="margin:4px 0 0">${lossItems.map(([n,a])=>esc(n)+' ('+money(Math.abs(a.pr))+')').join(', ')}: the selling price is below the buying price. Fix it in Stock → Edit.</p></div>`:''}
+   <div class="card"><h3>Top items</h3>${top.length?`<div class="top5">${top.map(([n,a])=>`<div><span>${esc(n)}</span><i class="tb" style="width:${(a.amt/mx*100).toFixed(1)}%"></i><b>${money(a.amt)}</b></div>`).join('')}</div>`:'<p class="hint">No sales yet.</p>'}</div>
+   <div class="card"><h3>All bills (${s.n})</h3>${dayB.length?[...dayB].reverse().map(b=>`<details class="bl"><summary style="display:flex;justify-content:space-between;gap:10px;cursor:pointer"><div><b>#${b.no}</b> ${esc(new Date(b.ts).toLocaleTimeString(settings.lang,{hour:'numeric',minute:'2-digit'}))}<span class="tag ${b.mode}">${b.mode==='upi'?'UPI':'Cash'}</span>${b.wa==='sent'?'<span class="tag sent">✓ WhatsApp</span>':b.wa==='fail'&&!/not set up/i.test(b.waErr||'')?'<span class="tag fail">Not sent</span>':''}
+     <small>${esc(b.lines.map(l=>l.name).slice(0,3).join(', '))}${b.lines.length>3?' +'+(b.lines.length-3):''}${b.name?' · '+esc(b.name):''}</small></div><b>${money(b.total)}</b></summary>
+     <div style="font-size:14px;padding:6px 0">${b.lines.map(l=>`<div style="display:flex;justify-content:space-between"><span>${esc(l.name)} ${esc(fq(l.qty))} ${esc(l.unit)} × ₹${esc(l.price)}</span><span>${money(l.qty*l.price)}</span></div>`).join('')}
+     ${b.phone?`<p class="hint" style="margin:6px 0">To +${esc(b.phone)}</p><div class="stack"><a class="wa" data-bill="${b.id}" target="_blank" rel="noopener" href="${esc(waLink(b,b.phone))}">Send on WhatsApp</a>${serverInfo.whatsapp?`<button class="btn ghost" data-resend="${b.id}">Resend PDF automatically</button>`:''}</div>`:''}</div></details>`).join(''):'<p class="hint">No bills on this day.</p>'}</div>
+   <p class="hint">Profit uses the buying prices set in Stock. Sample items start at 85% of the selling price, so set your real buying prices.</p>`;
+}
+$('#dayPick').addEventListener('change',renderSummary);
+$('#dayOut').addEventListener('click',async e=>{const r=e.target.closest('[data-resend]');if(!r)return;const b=bills.find(x=>String(x.id)===r.dataset.resend);if(!b)return;
+  r.disabled=true;r.textContent='Sending…';await sendBill(b);toast(b.wa==='sent'?'✓ Bill sent on WhatsApp':'Not sent: '+b.waErr);renderToday()});
+
+/* ---------- settings ---------- */
+async function checkWa(){const el=$('#waStatus'),ml=$('#mailStatus');try{const r=await fetch('/api/status');const j=await r.json();
+  el.innerHTML=j.whatsapp?'<b class="okc">ON</b>: bills are sent automatically ('+(j.mode==='template'?'approved template':'text messages')+').':'<b class="bad">OFF</b> (key not set): add the WhatsApp keys to .env on the server and restart it. Until then, bills open in WhatsApp to send manually.';
+  ml.innerHTML=j.email?'<b class="okc">ON</b>: last month’s report is emailed to '+esc(j.reportTo)+' on the 1st of every month.':'<b class="bad">OFF</b> (Gmail not set): add GMAIL_USER and GMAIL_APP_PASSWORD to .env on the server and restart it. Month summary still works in the app.'}
+  catch(e){el.innerHTML=ml.innerHTML='<b class="bad">OFF</b>: the app server is not running (start it with node server.js or docker compose up).'}}
+$('#sendRep').addEventListener('click',e=>{const m=$('#repMonth').value;if(!m){toast('Pick a month first');return}emailReport(m,e.target)});
+function fillSettings(){checkWa();voiceInfo();if(!$('#repMonth').value)$('#repMonth').value=isoDay(new Date()).slice(0,7);$('#sShop').value=settings.shop;$('#sUpi').value=settings.upi;$('#sPayee').value=settings.payee}
+['sShop','sUpi','sPayee'].forEach(k=>$('#'+k).addEventListener('change',e=>{settings[{sShop:'shop',sUpi:'upi',sPayee:'payee'}[k]]=e.target.value.trim();save();renderHeader();toast('Saved')}));
+$('#backupBtn').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify({items,bills,customers,settings},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bol-billing-backup-'+isoDay(new Date())+'.json';document.body.appendChild(a);a.click();a.remove();
+});
+$('#restoreIn').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.items))throw 0;items=d.items;bills=d.bills||[];customers=d.customers||{};settings=Object.assign(settings,d.settings||{});save();boot();toast('Backup restored')}catch(err){toast('That file is not a valid backup')}};
+  r.readAsText(f);
+});
+let resetArm=false;
+$('#resetBtn').addEventListener('click',e=>{if(!resetArm){resetArm=true;e.target.textContent='Tap again to erase everything';setTimeout(()=>{resetArm=false;e.target.textContent='Reset all data'},4000);return}
+  items=seedItems();bills=[];customers={};cart=[];save();resetArm=false;e.target.textContent='Reset all data';boot();toast('Reset to sample items')});
+
+/* ---------- tabs ---------- */
+function show(v){
+  stopListening();
+  document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
+  $('#totalBar').style.display=v==='bill'?'flex':'none';
+  if(v==='stock')renderStock();if(v==='today')renderSummary();if(v==='settings')fillSettings();
+  LS.set('tab',v);window.scrollTo(0,0);
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+$('#gear').addEventListener('click',()=>show('settings'));
+
+function boot(){I18N.setLang(settings.lang);renderStrip();renderHeader();renderSugg();renderTeach();renderCart();show(LS.get('tab','bill'))}
+boot();pullBills();
+}
+</script>
+</body>
+</html>

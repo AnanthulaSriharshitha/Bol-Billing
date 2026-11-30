@@ -1,0 +1,21 @@
+services:
+  bol-billing:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # All optional. The app starts and works without any of these.
+      # Put real values in a .env file next to this file (see .env.example).
+      PORT: "3000"
+      SHOP_NAME: ${SHOP_NAME:-My Kirana Store}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      WA_TOKEN: ${WA_TOKEN:-}
+      WA_PHONE_NUMBER_ID: ${WA_PHONE_NUMBER_ID:-}
+      WA_TEMPLATE: ${WA_TEMPLATE:-}
+      WA_TEMPLATE_LANG: ${WA_TEMPLATE_LANG:-en}
+      GMAIL_USER: ${GMAIL_USER:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      REPORT_TO: ${REPORT_TO:-}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
